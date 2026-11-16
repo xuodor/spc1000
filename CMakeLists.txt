@@ -9,6 +9,7 @@ set(SOURCE_FILES \\
     src/Z80SPC.c \\
     src/cgbuf.c \\
     src/cassette.c \\
+    src/diskio.c \\
     src/dos.c \\
     src/osd.c \\
     src/sysdep.c \\

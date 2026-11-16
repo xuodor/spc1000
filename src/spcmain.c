@@ -15,6 +15,7 @@
 #include "SDL.h"
 #include "MC6847.h"
 #include "sysdep.h"
+#include "diskio.h"
 
 #if defined(__ANDROID__)
 #include <android/log.h>
@@ -385,7 +386,9 @@ void OutZ80(register word Port, register byte Value) {
   if ((Port & 0xE000) == 0x0000) // VRAM area
     spc.IO.VRAM[Port] = Value;
 
-  else if ((Port & 0xE000) == 0xA000) // IPLK area
+  else if ((Port & 0xF000) == 0xB000) {
+    disk_write(Port, Value);
+  } else if ((Port & 0xE000) == 0xA000) // IPLK area
   {
     spc.IO.IPLK = (spc.IO.IPLK) ? 0 : 1; // flip IPLK switch
   } else if ((Port & 0xE000) == 0x2000)  // GMODE setting
@@ -634,6 +637,8 @@ byte InZ80(register word Port) {
       break;
     }
     return 0xff;
+  } else if ((Port & 0xF000) == 0xB000) {
+    return disk_read(Port);
   } else if ((Port & 0xE000) == 0xA000) {
     spc.IO.IPLK = (spc.IO.IPLK) ? 0 : 1;
   } else if ((Port & 0xE000) == 0x2000) {
@@ -771,7 +776,7 @@ int main(int argc, char *argv[]) {
   spc.refrSet = spcConfig.frameSkip; // init value for screen refresh timer
 
   Loop8910(&spc.IO.ay8910, 0);
-
+  disk_init();
   while (1) {
     // Special Processing, if needed
     CheckHook(R);
@@ -826,7 +831,8 @@ int main(int argc, char *argv[]) {
         simul.prevTick = simul.curTick;
       }
 
-      turboState = (spc.IO.cas.motor && spcConfig.casTurbo) || spc.turbo;
+      //turboState = (spc.IO.cas.motor && spcConfig.casTurbo) || spc.turbo;
+      //turboState = (spc.IO.cas.motor && spcConfig.casTurbo) || spc.turbo;
       if (prevTurboState && !turboState && simul.curTick < spc.tick) {
         spc.tick = simul.curTick; // adjust timing if turbo state turned off
       }

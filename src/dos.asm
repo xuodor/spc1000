@@ -1,5 +1,5 @@
 ;;; IOCS
-FSAVE:      EQU 0080H
+MSAVE:      EQU 00B6H
 FLOAD:      EQU 0114H
 MLOAD:      EQU 0134H
 FILMOD:     EQU 1396H
@@ -8,155 +8,390 @@ MTBYTE:     EQU 13A8H
 MTADRS:     EQU 13AAH
 MTEXEC:     EQU 13ACH
 PROTCT:     EQU 13AEH
-IO6000:     EQU 11E9H
 DEPRT:      EQU 07F3H
-TABPRT:     EQU 0802H
 CR2:        EQU 0823H
 PRTSDC:     EQU 07E1H
-MOTCH:      EQU 0344H
-SPPRT:      EQU 0862H
-HEX2PR:     EQU 0562H
-VBLOAD:     EQU 0259H
-MOTON:      EQU 02E0H
+CKSMF1:     EQU 11E3H
+FILEER:     EQU 183EH
+CKSUM:      EQU 039EH
+WRITEM:     EQU 0375H
+WAITR:      EQU 03C4H
+MON:        EQU 0450H
 
 ;;; BASIC
 BREAK:      EQU 16A2H
-IFCALL:     EQU 1736H
 SERROR:     EQU 173AH
-FILEER:     EQU 183EH
-FILEFG:     EQU 3383H
-SAVE:       EQU 3ABBH
-CBREAK:     EQU 3A26H
-CBRSHM1:    EQU 3B0FH
-LOADST2:    EQU 389DH
-LDFNTR2:    EQU 3892H
-LOAD:       EQU 392CH
-SMODE:      EQU 6000H
-NULFNM:     EQU 3A98H
-STREXX:     EQU 459DH
 BCFTCH:     EQU 25C4H
-SETLFN:     EQU 3A69H
-SETLFNB:    EQU 3A9CH
-ERRTXT:     EQU 69B2H
-RTBLOD:     EQU 39A1h
-TPRDER:     EQU 3969h
-BUFCLR:     EQU 4511H
+LOADST:     EQU 389EH
+ROPEN:      EQU 38F4H
 LDINGM:     EQU 3A49H
-VSTART:     EQU 7A3BH
-TEXTST:     EQU 7C9DH
+STREXX:     EQU 459DH
 
 ;;; DOS command types
-FGSAVE:     EQU 0D3H
-FGLOAD:     EQU 0D4H
-FGDIR:      EQU 0D5H
-FGDEL:      EQU 0D6H
+SD_SAVE:     EQU 0D3H
+SD_LOAD:     EQU 0D4H
+SD_DIR:      EQU 0D5H
+SD_DEL:      EQU 0D6H
+SD_FILNAM:   EQU 0D7H
+SD_ABORT:    EQU 0D8H
 
     incbin 'src/spcall.rom'
 
 ;;; Rewrite cassette IOCS to speed up read/write
-;;; No more timing-based access but direct bit 0
-;;; manipulation.
-    seek 019DH
-    org  019DH
+;;; Adopts the routine used by CP/M
+    seek 0080H
+    org  0080H
+FSAVE:
+    DI
+    PUSH DE
+    PUSH BC
+    PUSH HL
+    CALL SENDFN
+    LD D,SD_SAVE
+    CALL WRCMD
+
+    CALL CR2
+    LD DE,WRITEM
+    CALL DEPRT
+    LD DE,FILNAM
+    CALL DEPRT
+
+    LD HL,FILMOD
+    LD BC,0080H
+    CALL CKSUM
+    CALL SAVE
+    JP CLOAD4
+
+    DEFS MSAVE-$,0
+
+    seek MSAVE
+    org MSAVE
+;; MSAVE:
+    DI
+    PUSH DE
+    PUSH BC
+    PUSH HL
+
+    LD HL,(MTBYTE)
+    PUSH HL
+    POP BC
+    LD HL,(MTADRS)
+    LD A,B
+    OR C
+    JR Z,SAVE4
+    CALL CKSUM
+    CALL SAVE
+    JP CLOAD4
+
+SAVE:
+    PUSH DE
+    PUSH HL
+SAVE1:
+    LD D,(HL)
+    CALL WRDAT
+    LD A,80H
+    IN A,(0)
+    AND 12H
+    JR NZ,SAVE2
+
+    LD D,SD_ABORT
+    CALL WRCMD
+    SCF
+    JR SAVE4
+SAVE2:
+    INC HL
+    DEC BC
+    LD A,B
+    OR C
+    JR NZ,SAVE1
+
+    LD HL,(CKSMF1)
+    LD D,H
+    CALL WRDAT
+    LD D,L
+    CALL WRDAT
+SAVE4:
+    POP HL
+    POP DE
+    RET
+
+;;; Receive resp in FIB format
+RLOAD:
+    DI
+    PUSH DE
+    PUSH BC
+    PUSH HL
+    JR FLOAD0
+
+DEFS FLOAD-$, 0
+
+    seek FLOAD
+    org  FLOAD
+;;; FLOAD:
+    DI
+    PUSH DE
+    PUSH BC
+    PUSH HL
+
+    CALL SENDFN
+    LD D,SD_LOAD
+    CALL WRCMD
+
+FLOAD0:
+    LD BC,0080H
+    LD HL,FILMOD
+    JR CLOAD
+
+    DEFS MLOAD-$, 0
+
+    seek MLOAD
+    org MLOAD
+;;; MLOAD:
+    DI
+    PUSH DE
+    PUSH BC
+    PUSH HL
+    LD HL,(MTBYTE)
+    PUSH HL
+    POP BC
+    LD HL,(MTADRS)
+    LD A,B
+    OR C
+    JR Z,CLOAD4
+
+CLOAD:
+    PUSH HL
+    LD HL,0000H
+    LD (CKSMF1),HL
+    POP HL
+CLOAD1:
+    CALL VBLOAD
+    JP C,CLOAD5
+    LD (HL),A
+    INC HL
+    DEC BC
+    LD A,B
+    OR C
+    JR NZ,CLOAD1
+
+    LD HL,(CKSMF1)
+    CALL RDDAT
+    JR C,CLOAD5
+    LD E,A
+    CALL RDDAT
+    JR C,CLOAD5
+    CP L
+    JR NZ,CLOAD3
+    LD A,E
+    CP H
+    JR NZ,CLOAD3
 CLOAD4:
+    XOR A
     POP HL
     POP BC
     POP DE
-    JP CREND
+    EI
+    RET
+CLOAD3:
+    LD A,1
+    SCF
+    JR CLOAD4
+CLOAD5:
+    LD D,SD_ABORT
+    CALL WRCMD
+    LD A,2
+    SCF
+    JR CLOAD4
 
-    ;; Just check Shift+BREAK
-    seek 0230h
-    org 0230h
-EDGE:
-MVRFY4:
+;;; Read one byte and update checksum
+VBLOAD:
+    CALL SHFTBRK
+    RET C
+    CALL RDDAT
+    PUSH HL
+    LD HL,(CKSMF1)
+    LD A,D
+VBLOAD1:
+    SRL A
+    JR NC,VBLOAD2
+    INC HL
+    JR VBLOAD1
+VBLOAD2:
+    OR A
+    JR NZ,VBLOAD1
+
+    LD (CKSMF1),HL
+    POP HL
+    LD A,D
+    RET
+
+;;; Send file name. Used by load/save/del
+SENDFN:
+    PUSH DE
+    PUSH HL
+    LD D,SD_FILNAM
+    CALL WRCMD
+    LD HL,FILNAM
+WRFILN1:
+    LD D,(HL)
+    CALL WRDAT
+    LD A,D
+    OR A
+    JR Z,WRFILN2
+    INC HL
+    JR WRFILN1
+WRFILN2:
+    POP HL
+    POP DE
+    RET
+
+;;; Read one byte from disk
+RDDAT:
+    PUSH BC
+    LD BC,0B002H
+    LD A,20H
+    OUT (C),A
+CHKDAV:
+    IN A,(C)
+    AND 1H
+    JR Z,CHKDAV
+
+    XOR A
+    OUT (C),A
+
+    LD C,01H
+    IN D,(C)
+
+    LD C,02H
+    LD A,40H
+    OUt (C),A
+CHKDAV1:
+    IN A,(C)
+    AND 1H
+    JR NZ,CHKDAV1
+
+    XOR A
+    OUT (C),A
+
+    POP BC
+    RET
+
+;; Write a command byte to disk
+WRCMD:
+    PUSH BC
+    LD BC,0B002H
+    LD A,80H
+    OUT (C),A
+    JR CHKRFD
+
+;; Write one data byte to disk
+WRDAT:
+    PUSH BC
+    LD BC,0B002H
+CHKRFD:
+    IN A,(C)
+    AND 2H
+    JR Z,CHKRFD
+
+    XOR A
+    OUT (C),A
+
+    LD C,0H
+    OUT (C),D
+
+    LD C,2H
+    LD A,10H
+    OUT (C),A
+CHKDAC:
+    IN A,(C)
+    AND 4H
+    JR Z,CHKDAC
+
+    XOR A
+    OUT (C),A
+CHKDAC1:
+    IN A,(C)
+    AND 4H
+    JR NZ,CHKDAC1
+    POP BC
+    RET
+
+;; Check if Shift+Break is pressed
+;; Set Carry flag if so
+SHFTBRK:
     LD A,80H
     IN A,(0)
     AND 12H
     RET NZ
     SCF
     RET
-    ;; Signals the read start
-CRBEG:
-    LD BC,6000H
-    LD A,(IO6000)
-    SET 5,A
-    OUT (C),A
-    LD HL,2828H
-    RET
-    ;; Mark the end of reading
-CREND:
-    PUSH BC
-    LD BC,6000H
-    LD A,(IO6000)
-    RES 5,A
-    OUT (C),A
-    POP BC
-    CALL MOTCH
-    EI
-    RET
-    ;;
 
-    seek 0289H
-    org 0289H
-    CALL DISCB1
+    DEFS WRITEM-$, 0
 
-    seek 0291H
-    org 0291H
-MKRD:
-    PUSH BC
-    PUSH DE
+    seek WAITR
+    org WAITR
+
+;;; Directory list
+DIR:
+    INC HL
     PUSH HL
-    CALL CRBEG
+    PUSH DE
+    LD D,SD_DIR
+    CALL WRCMD
+    POP DE
 
-    ;; Do nothing in WAITR
-    seek 03C4H
-    org 03C4H
-WAITR:
+    CALL RLOAD
+    CALL MLOAD
+;;; Run DIR routine in FIB after loading.
+    LD HL,(MTEXEC)
+    LD DE,DIR1
+    PUSH DE
+    JP (HL)
+DIR1:
+    POP HL
     RET
 
-    seek 02D9H
-    org 02D9H
-    CALL DISCB1
+MLEXEC:
 
-    ;; Write 0 by clearing bit 0
-    seek 03CBH
-    org 03CBH
-WRITES:
-    PUSH AF
+DEL:
+    LD B,H
+    LD C,L
+
+    CALL BCFTCH
+    DEC BC
+    OR A
+    JP Z,SERROR                 ; Need a filename
+    CP 3AH                      ; :
+    JP Z,SERROR
+
+    CALL STREXX
+    OR A
+    JP Z,SERROR
+
     PUSH BC
-    LD BC,SMODE
-    LD A,(IO6000)
-    RES 0,A
-    SET 7,A
-    OUT (C),A
-    RES 7,A
-    LD (IO6000),A
+    LD B,0
+    LD C,A
+    EX DE,HL
+    LD DE,FILNAM
+    LDIR
+    XOR A
+    LD (DE),A
+
+    CALL SENDFN
+    LD D,SD_DEL
+    CALL WRCMD
+    CALL RLOAD
+
     POP BC
-    POP AF
+    LD A,(PROTCT)
+    OR A
+    JP NZ,FILEER
+
+    LD H,B
+    LD L,C
     RET
 
-    ;;  Write 1 by setting bit 0
-    seek 03EDH
-    org  03EDH
-WRITEL:
-    PUSH AF
-    PUSH BC
-    LD BC,SMODE
-    LD A,(IO6000)
-    SET 0,A
-    SET 7,A
-    OUT (C),A
-    RES 7,A
-    LD (IO6000),A
-    POP BC
-    POP AF
-    RET
-DISCB1:
-    CALL EDGE
-    CALL WAITR
-    LD A,40H
-    IN A,(1)
-    RET
+    DEFS MON-$,0
 
 ;;; Repurpose LET to DIR
     seek 2F98H
@@ -166,218 +401,66 @@ DISCB1:
 ;;; Define DEL entry point
     seek 2FCEH
     org 2FCEH
-    DEFW DOSDEL
+    DEFW DEL
 
-;;; Update ROPEN entry point
-    seek 3000H
-    org 3000H
-    DEFW ROPEN
+;;;
+;;; Modification in HU-Basic interpreter
+;;;
 
-;;; Rewrite CROPEN for new LOAD command processing
-    seek 3865H
-    org 3865H
-CROPEN:
-    LD A,(FILEFG)
+;;; Ensure LOAD always comes with a filename.
+;;; Otherwise show an error.
+    seek 3877H
+    org 3877H
     OR A
-    JP NZ,FILEER
-    INC A
-    LD (FILEFG),A
-    CALL SETFN
+    JR Z,LFNERR
+    CP 03Ah
+    JR Z,LFNERR
 
-    LD A,FGLOAD
-    CALL DOSREQ
+;;; Init FILNAM from the command param
+    seek 3892H
+    org 3892H
+    LD DE,FILNAM
+
+;;; Display error msg/filename after loading
+    seek LOADST
+    org LOADST
     CALL FLOAD
+    JP C, BREAK
     CALL CR2
-
-    PUSH BC
-    CALL BUFCLR
+    LD A, (FILMOD)
+    OR A
+    JR NZ,LOADST1
+    CALL LOADST2
+    SCF
+    RET
+LOADST1:
     LD DE,LDINGM
+    LD A,B
     LD B,8
     CALL PRTSDC
+    LD B,A
+LOADST2:
     LD DE,FILNAM
     CALL DEPRT
     CALL CR2
-    POP BC
     RET
+LFNERR:
+    JP SERROR
 
-DOSREQ:
-    LD (FILMOD),A
-    PUSH BC
-    PUSH AF
-    LD BC,SMODE
-    LD A,(IO6000)
-    SET 4,A
-    OUT (C),A
-    LD (IO6000),A
-    POP AF
-    OR A
-    JR Z, DOSREQ1
+    DEFS ROPEN-$,0
 
-    ;; Do not display WRITING: <FILNAME>
-    LD HL,0C18H                 ; JR FSAVE1
-    LD (009FH),HL
-    CALL FSAVE
-DOSREQ1:
-    LD A,(IO6000)
-    RES 4,A
-    OUT (C),A
-    LD (IO6000),A
-
-    ;; Restore the code
-    LD HL,11D5H
-    LD (009FH),HL
-    POP BC
-    RET
-
-    ;; Directory list
-DIR:
-    INC HL
-    PUSH HL
-    LD A,FGDIR
-    CALL DOSREQ
-
-    CALL FLOAD
-    CALL MLOAD
-    CALL MLEXEC
-    CALL DOSEND
-    POP HL
-    RET
-
-CLRFN:
-    XOR A
-    LD (FILNAM),A
-    RET
-
-;;; Read program name from the command param and set to FIB.
-;;; Used by LOAD/SAVE <PROGRAM>
-SETFN:
-    CALL CLRFN
-    CALL BCFTCH
-    DEC BC
-    OR A
-    RET Z
-    CP 03AH
-    RET Z
-    CALL STREXX
-    DEC BC
-    OR A
-    RET Z
-    PUSH BC
-    CP 17
-    JP NC,IFCALL
-    LD B,0
-    LD C,A
-    EX DE,HL
-    LD DE,FILNAM
-    LDIR
-    POP BC
-    XOR A
-    LD (DE),A
-    RET
-
-;;; Lets assembly programs run automatically after loading.
-;;; Setting MTEXEC in FIB to the exec addr does the trick.
-MLEXEC:
-    LD HL,(MTEXEC)
-    LD A,H
-    OR L
-    JR Z,ROPND
-    LD DE,ROPND
-    PUSH DE
-    JP (HL)
-
-ROPEN:
-    LD C,L
-    LD B,H
-    CALL CROPEN
-ROPND:
-    LD L,C
-    LD H,B
-    RET
-
-;;; Disable LOAD? command to repurpose the VERIFY code space
+;;; Disable LOAD? command
     seek 3939H
     org 3939H
     NOP
 
-;;; Enable ASM program to autorun
-    seek 39A7h
-    org 39a7h
-    JR C,TPRDER
-    JP MLEXEC
-
-;;; Unused msg LFOUM to 'NONAME'
-    seek 3A43H
-    org 3A43H
-    DEFM 'NONAME'
-
-;;; CWOPEN updated to use SETFN
-    seek 3A5DH
-    org 3A5DH
-CWOPEN:
-    LD A,(FILEFG)
-    OR A
-    JP NZ,FILEER
-    LD A,2
-    LD (FILEFG),A
-    LD A,16H
-    LD (FILMOD),A
-    LD C,L
-    LD B,H
-    call SETFN
-    DEFB 3Eh                    ; LD A,
-DOSCMF:
-    DEFB FGSAVE
-    CALL DOSREQ
-
-    LD HL,TEXTST
-    LD (MTADRS),HL
-    EX DE,HL
-    LD HL,(VSTART)
-    OR A
-    SBC HL,DE
-    LD (MTBYTE),HL
-    LD HL,0
-    LD (MTEXEC),HL
-    XOR A
-    LD (PROTCT),A
-    CALL BUFCLR
-    RET
-
-DOSEND:
-    XOR A
-    JP DOSREQ
-
-DOSDEL:
-    XOR A
-    LD (FILEFG),A
-    LD A,FGDEL
-    LD (DOSCMF),A
-    CALL CWOPEN                 ; Use CWOPEN to run DEL
-    LD H,B
-    LD L,C
-    LD A,FGSAVE
-    LD (DOSCMF),A
-    LD A,(FILNAM)
-    OR A
-    JP Z,SERROR
-    RET
-
-    ;; Stop button after SAVE
-    seek 3B0EH
-    org 3B0EH
-CBRSHM:
-    POP HL
-    XOR A
-    JP DOSEND
-
 ;;; Rename LET to DIR
     seek 679BH
     org 679BH
-    DEFB 44H, 49H, 0D2H         ; DOS
+    DEFB 44H, 49H, 0D2H         ; DIR
 
 ;;; Add DEL cmd
-;;; ERROR -> ERM
+;;; ERROR -> ERM shortened
     seek 680CH
     org 680CH
     DEFB 44H, 45H, 0CCH         ; DEL
