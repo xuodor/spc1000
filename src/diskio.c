@@ -226,16 +226,14 @@ void disk_update_state(byte bits) {
 }
 
 void disk_build_list() {
-  byte body[0x100 + 2]; /* body + checksum */
-  byte *outp = body;
+  byte *outp, *body;
   glob_t globbuf;
-  size_t maxbody = 0x100; /* 0200h - 02ffh */
+  size_t maxbody = 0x100;
   uint16_t body_len;
   int nfiles = 0;
 
-  memset(buf, 0, 0x80);
-  memset(body, 0, 0x100);
-
+  outp = body = buf+0x82;
+  memset(buf, 0, 0x80+2+0x100);
   int result = glob("*.SPC", 0, 0, &globbuf);
   if (result == 0) {
     nfiles = globbuf.gl_pathc;
@@ -274,7 +272,6 @@ void disk_build_list() {
   buf[0x81] = fcs % 256;
 
   /* Setup buffer to send, and size */
-  memcpy(buf+0x80+2, body, body_len + 2);
   dat_left = dat_len = 0x80+2 + body_len+2;
   bp = 0;
 //  printf("disk: dir data ready files:%d left:%d len:%d\n", nfiles, dat_left, dat_len);
