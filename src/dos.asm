@@ -2,6 +2,8 @@
 MSAVE:      EQU 00B6H
 FLOAD:      EQU 0114H
 MLOAD:      EQU 0134H
+SPPRT:      EQU 0862H
+ACCPRT:     EQU 0864H
 FILMOD:     EQU 1396H
 FILNAM:     EQU 1397H
 MTBYTE:     EQU 13A8H
@@ -334,7 +336,6 @@ SHFTBRK:
 ;;; Directory list
 DIR:
     INC HL
-    PUSH HL
     PUSH DE
     LD D,SD_DIR
     CALL WRCMD
@@ -342,16 +343,49 @@ DIR:
 
     CALL RLOAD
     CALL MLOAD
-;;; Run DIR routine in FIB after loading.
-    LD HL,(MTEXEC)
-    LD DE,DIR1
-    PUSH DE
-    JP (HL)
-DIR1:
+
+    LD A,(FILNAM)
+    OR A
+    RET Z
+
+    ;; file list
+    PUSH HL
+    PUSH BC
+    LD HL,(MTADRS)
+DIROUTF:
+    LD B,8
+DIR8CH:
+    LD A,(HL)
+    INC HL
+    OR A
+    JR Z,DIRSPC
+    CALL ACCPRT
+    DEC B
+    JR DIR8CH
+
+DIRSPC:
+    CALL SPPRT
+    DJNZ DIRSPC
+
+    ;; Additional zero indicates the end of the list
+    LD A,(HL)
+    OR A
+    JR NZ,DIROUTF
+
+    ;; More files?
+    LD A,(FILNAM)
+    CP 0FFh
+    JR NZ,DIR5
+    LD DE,MOREMSG
+    CALL DEPRT
+DIR5:
+    POP BC
     POP HL
     RET
 
-MLEXEC:
+MOREMSG:
+    DEFM '(...)'
+    DEFB 0
 
 DEL:
     LD B,H
