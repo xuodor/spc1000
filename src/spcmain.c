@@ -657,6 +657,7 @@ byte InZ80(register word Port) {
   return 0;
 }
 
+/* The remapping is done in dos.asm.
 void setModernKeyLayout() {
     spc.ROM[0x1311] = 0x27; // 3b '(AT), :(SPC)
     spc.ROM[0x1320] = 0x3d;
@@ -676,6 +677,7 @@ void setModernKeyLayout() {
     spc.ROM[0x138d] = 0x40;
     spc.ROM[0x138e] = 0x7e;
 }
+*/
 
 /*************************************************************/
 /** Misc. Callback Functions                                **/
@@ -755,7 +757,6 @@ int main(int argc, char *argv[]) {
   fclose(fp);
 #endif
 
-  if (spcConfig.keyLayout) setModernKeyLayout();
   cgbuf_ = &spc.RAM[0x524A];
   init_fs();
   InitIOSpace();

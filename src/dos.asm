@@ -427,6 +427,56 @@ DEL:
 
     DEFS MON-$,0
 
+;;; Remap keyboard to modern layout
+    seek 1311H
+    org  1311H
+    DEFB 27H                    ; COLON -> SQUOTE
+    seek 1320H
+    org  1320H
+    DEFB 60H                    ; -> TICK (60)
+    seek 1331H
+    org  1331H
+    DEFB 7CH                    ; -> VBAR
+    seek 1341H
+    org  1341H
+    DEFB 5DH                    ; -> CBRACKET
+    seek 1346H
+    org  1346H
+    DEFB 3DH                    ; -> EQUAL (3D)
+    seek 1350H
+    org  1350H
+    DEFB 7FH                    ;
+    DEFB 29H                    ; -> CPAREN
+    DEFB 3AH                    ; PLUS -> COLON
+
+    seek 1355H
+    org  1355H
+    DEFB 28H                    ; -> OPAREN
+    seek 1359H
+    org  1359H
+    DEFB 22H                    ; ASTERISK -> DQOUTE
+
+    seek 135dH
+    org  135dH
+    DEFB 2AH                    ; -> ASTERISK
+    seek 1365H
+    org  1365H
+    DEFB 26H                    ; -> AMPERSAND
+    seek 1368H
+    org  1368H
+    DEFB 7EH                    ; -> TILDE (7E)
+    seek 136DH
+    org  136DH
+    DEFB 5EH                    ; -> ^
+
+    seek 1379H
+    org  1379H
+    DEFB 5CH                    ; -> BACKSLASH
+    seek 138DH
+    org  138DH
+    DEFB 40H                    ; -> ALPHA (40)
+    DEFB 2BH                    ; -> PLUS (2B)
+
 ;;; Repurpose LET to DIR
     seek 2F98H
     org 2F98H
